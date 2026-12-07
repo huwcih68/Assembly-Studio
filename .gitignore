@@ -13,7 +13,7 @@ playwright-report/
 .env.*
 !.env.example
 
-# Coverage và file hệ điều hành
+docs/
 coverage/
 htmlcov/
 .coverage

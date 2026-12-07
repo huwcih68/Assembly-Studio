@@ -9,3 +9,13 @@ playwright-report/
 *.log
 .runtime/
 *.tsbuildinfo
+.env
+.env.*
+!.env.example
+
+# Coverage và file hệ điều hành
+coverage/
+htmlcov/
+.coverage
+.DS_Store
+Thumbs.db

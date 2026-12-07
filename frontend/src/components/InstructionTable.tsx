@@ -1,0 +1,6 @@
+import {useState} from 'react';
+import {t} from '../i18n';
+import type {Instruction} from '../types';
+import {useWorkspace} from '../stores/workspace';
+import {Empty} from './ui';
+export function InstructionTable({instructions}:{instructions:Instruction[]}){const [expanded,setExpanded]=useState<string|null>(null);const pc=useWorkspace(s=>s.cpu?.pc);return <div className="instruction-table"><table><thead><tr><th>{t('ADDRESS')}</th><th>{t('INSTRUCTION')}</th><th>{t('MACHINE CODE')}</th><th>{t('SIZE')}</th></tr></thead><tbody>{instructions.slice(0,2000).map(ins=><tr key={ins.address} className={pc===ins.address?'current':''} onClick={()=>setExpanded(expanded===ins.address?null:ins.address)} title={t('Click for decoded encoding fields')}><td>{ins.address}</td><td><b>{ins.mnemonic}</b> {ins.operands}{expanded===ins.address&&<div className="encoding-fields">{Object.entries(ins.encoding).length?Object.entries(ins.encoding).map(([k,v])=><span key={k}>{k}: <code>{v}</code></span>):'No additional encoding fields.'}</div>}</td><td className="machine-bytes">{ins.hex}</td><td>{ins.size} B</td></tr>)}</tbody></table>{!instructions.length&&<Empty title={t('No decoded instructions')}>{t('Assemble or disassemble code to see exact encoding.')}</Empty>}{instructions.length>2000&&<p>{t('First 2,000 instructions shown. Export raw binary for the full program.')}</p>}</div>}

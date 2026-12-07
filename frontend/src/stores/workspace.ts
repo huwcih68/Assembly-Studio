@@ -2,7 +2,7 @@ import {create} from 'zustand';
 import {get,set} from 'idb-keyval';
 import type {Activity,SourceFile,Settings,CPU,Program} from '../types';
 import {examples} from '../learning/content';
-const defaults:Settings={theme:'dark',accent:'#818cf8',font:'JetBrains Mono',fontSize:14,lineHeight:24,tabSize:4,wrap:false,minimap:true,ligatures:true,autoSave:true,architecture:'x64',format:'hex',speed:70,maxInstructions:100000,animation:true,language:'vi'};
+const defaults:Settings={theme:'dark',accent:'#01b36c',font:'JetBrains Mono',fontSize:14,lineHeight:24,tabSize:4,wrap:false,minimap:true,ligatures:true,autoSave:true,architecture:'x64',format:'hex',speed:70,executionMode:'auto',playbackRate:1,maxInstructions:100000,animation:true,language:'vi'};
 let initial=defaults;try{initial={...defaults,...JSON.parse(localStorage.getItem('assembly-studio-settings')??'{}')}}catch{/* corrupted settings reset */}
 export const makeFile=(path:string,content='',folder=false):SourceFile=>({id:crypto.randomUUID(),path,content,folder});
 interface Workspace {files:SourceFile[];project:string;tabs:string[];active:string;activity:Activity;sidebar:boolean;bottom:boolean;inspector:boolean;split:boolean;bottomTab:string;cpu:CPU|null;program:Program|null;sessionFile:string|null;sessionSource:string;settings:Settings;online:boolean;ready:boolean;busy:boolean;error:string;notice:string;saved:boolean;cursor:{line:number;column:number};breakpoints:number[];breakpointSets:Record<string,number[]>;breakpointConditions:Record<string,string>;update:(patch:Partial<Workspace>)=>void;configure:(patch:Partial<Settings>)=>void;open:(id:string)=>void;close:(id:string)=>void;edit:(id:string,content:string)=>void;addFile:(file:SourceFile)=>void;save:()=>Promise<void>;hydrate:()=>Promise<void>}

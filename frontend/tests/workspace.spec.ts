@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {examples} from '../src/learning/content';
 const sessionIds=new Set<string>();
-test.beforeEach(async({page})=>{page.on('response',async response=>{if(response.url().endsWith('/api/sessions')&&response.status()===200){try{sessionIds.add((await response.json()).cpu.id)}catch{}}});});
+test.beforeEach(async({page})=>{await page.addInitScript(()=>{const settings=JSON.parse(localStorage.getItem('assembly-studio-settings')||'{}');localStorage.setItem('assembly-studio-settings',JSON.stringify({...settings,language:'en'}))});page.on('response',async response=>{if(response.url().endsWith('/api/sessions')&&response.status()===200){try{sessionIds.add((await response.json()).cpu.id)}catch{}}});});
 test.afterEach(async({request})=>{for(const id of sessionIds)await request.delete('/api/sessions/'+id);sessionIds.clear()});
 test('real workspace: assemble, step, reverse, run, persist, themes and tools',async({page})=>{
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));

@@ -15,8 +15,9 @@ export function useDebugger(){
   for(const line of s.breakpoints){await api<CPU>(`/sessions/${result.cpu.id}/breakpoints`,{line,condition:s.breakpointConditions[file.id+':'+line]??''},'PUT').then(cpu=>useWorkspace.setState({cpu})).catch(()=>{})}
   return result.cpu;
  },[]);
- const execute=useCallback(async(action:string)=>{
+ const execute=useCallback(async(action:string,instant=false)=>{
   const s=useWorkspace.getState();
+  if(action==='run'&&!instant&&s.settings.executionMode==='step')action='step';
   if(action==='pause'||action==='stop'){
    ++token.current;await inFlight.current?.catch(()=>{});const cpu=useWorkspace.getState().cpu;
    if(cpu)await api<CPU>(`/sessions/${cpu.id}/action`,{action}).then(cpu=>useWorkspace.setState({cpu,busy:false})).catch(e=>useWorkspace.setState({error:String(e),busy:false}));
@@ -38,14 +39,14 @@ export function useDebugger(){
     const current=useWorkspace.getState();
     const target=action==='cursor'?current.program?.instructions.find(ins=>ins.line===current.cursor.line)?.address:undefined;
     if(action==='cursor'&&!target)throw new Error('No executable instruction at the cursor. Assemble first and choose an instruction line.');
-    const req:Promise<CPU>=api<CPU>(`/sessions/${sid}/action`,{action:first&&action!=='cursor'?action:'run',count:current.settings.speed<90?1:128,max_instructions:current.settings.maxInstructions,until:target});
+    const req:Promise<CPU>=api<CPU>(`/sessions/${sid}/action`,{action:first&&action!=='cursor'?action:'run',count:instant||current.settings.executionMode==='instant'?128:1,max_instructions:current.settings.maxInstructions,until:target});
     inFlight.current=req;cpu=await req;
     if(own!==token.current)break;
     useWorkspace.setState({cpu,...(cpu.state==='error'?{error:cpu.reason,bottom:true,bottomTab:'Problems'}:{})});
     first=false;
     const shouldContinue=(['run','cursor'].includes(action)&&cpu.state==='paused'&&cpu.reason.startsWith('Executed'))||cpu.state==='running'||cpu.pending;
     if(!['run','over','out','cursor'].includes(action)||!shouldContinue)break;
-    await new Promise(r=>setTimeout(r,current.settings.speed<90?Math.max(15,450-current.settings.speed*4.5):0));
+    await new Promise(r=>setTimeout(r,instant||current.settings.executionMode==='instant'?0:600/([0.5,1,2,4].includes(current.settings.playbackRate)?current.settings.playbackRate:1)));
    }while(own===token.current);
   }catch(e){useWorkspace.setState({error:e instanceof Error?e.message:String(e),bottom:true,bottomTab:'Problems'})}
   finally{if(own===token.current)useWorkspace.setState({busy:false})}

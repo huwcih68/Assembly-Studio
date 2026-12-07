@@ -1,0 +1,19 @@
+import {create} from 'zustand';
+import {get,set} from 'idb-keyval';
+import type {Activity,SourceFile,Settings,CPU,Program} from '../types';
+import {examples} from '../learning/content';
+const defaults:Settings={theme:'dark',accent:'#818cf8',font:'JetBrains Mono',fontSize:14,lineHeight:24,tabSize:4,wrap:false,minimap:true,ligatures:true,autoSave:true,architecture:'x64',format:'hex',speed:70,maxInstructions:100000,animation:true,language:'vi'};
+let initial=defaults;try{initial={...defaults,...JSON.parse(localStorage.getItem('assembly-studio-settings')??'{}')}}catch{/* corrupted settings reset */}
+export const makeFile=(path:string,content='',folder=false):SourceFile=>({id:crypto.randomUUID(),path,content,folder});
+interface Workspace {files:SourceFile[];project:string;tabs:string[];active:string;activity:Activity;sidebar:boolean;bottom:boolean;inspector:boolean;split:boolean;bottomTab:string;cpu:CPU|null;program:Program|null;sessionFile:string|null;sessionSource:string;settings:Settings;online:boolean;ready:boolean;busy:boolean;error:string;notice:string;saved:boolean;cursor:{line:number;column:number};breakpoints:number[];breakpointSets:Record<string,number[]>;breakpointConditions:Record<string,string>;update:(patch:Partial<Workspace>)=>void;configure:(patch:Partial<Settings>)=>void;open:(id:string)=>void;close:(id:string)=>void;edit:(id:string,content:string)=>void;addFile:(file:SourceFile)=>void;save:()=>Promise<void>;hydrate:()=>Promise<void>}
+export const useWorkspace=create<Workspace>((setState,getState)=>({
+ files:[],project:'Assembly Lab',tabs:[],active:'',activity:'explorer',sidebar:true,bottom:true,inspector:true,split:false,bottomTab:'Terminal',cpu:null,program:null,sessionFile:null,sessionSource:'',settings:initial,online:false,ready:false,busy:false,error:'',notice:'',saved:true,cursor:{line:1,column:1},breakpoints:[],breakpointSets:{},breakpointConditions:{},
+ update:setState,
+ configure:patch=>{const settings={...getState().settings,...patch};localStorage.setItem('assembly-studio-settings',JSON.stringify(settings));setState({settings})},
+ open:id=>setState(s=>({active:id,tabs:s.tabs.includes(id)?s.tabs:[...s.tabs,id],saved:false,breakpoints:id.startsWith('tool:')?s.breakpoints:(s.breakpointSets[id]??[])})),
+ close:id=>setState(s=>{const tabs=s.tabs.filter(t=>t!==id);return {tabs,active:s.active===id?(tabs.at(-1)??''):s.active,saved:false}}),
+ edit:(id,content)=>setState(s=>({files:s.files.map(f=>f.id===id?{...f,content}:f),saved:false})),
+ addFile:file=>{if(!file.path||file.path.startsWith('/')||file.path.includes(':')||file.path.includes('\\')||file.path.split('/').some(x=>!x||x==='..'||x==='.'))throw new Error('Use a safe relative project path.');if(getState().files.some(f=>f.path===file.path))throw new Error('A file with this path already exists.');setState(s=>({files:[...s.files,file],saved:false}));if(!file.folder)getState().open(file.id)},
+ save:async()=>{const {files,project,tabs,active}=getState();try{const snapshot={files,project,tabs,active};await set('assembly-studio-workspace',snapshot);const library=await get('assembly-studio-projects')??{};await set('assembly-studio-projects',{...library,[project]:snapshot});if(getState().files===files&&getState().project===project&&getState().tabs===tabs&&getState().active===active)setState({saved:true})}catch(e){setState({error:'IndexedDB save failed: '+String(e)})}},
+ hydrate:async()=>{try{const data=await get('assembly-studio-workspace');if(data?.files?.length){setState({...data,ready:true});return}}catch(e){setState({error:'Storage unavailable: '+String(e)})}const file=makeFile('src/array-sum.asm',examples[0].source);setState({files:[makeFile('src','',true),file,makeFile('README.md','# Assembly Lab\n\nLocal x86 / x64 experiments.\n\nF11: step · F5: run · F9: breakpoint\n')],tabs:[file.id],active:file.id,ready:true})}
+}));

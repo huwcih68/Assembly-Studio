@@ -1,0 +1,71 @@
+import {test,expect} from '@playwright/test';
+import {examples} from '../src/learning/content';
+const sessionIds=new Set<string>();
+test.beforeEach(async({page})=>{page.on('response',async response=>{if(response.url().endsWith('/api/sessions')&&response.status()===200){try{sessionIds.add((await response.json()).cpu.id)}catch{}}});});
+test.afterEach(async({request})=>{for(const id of sessionIds)await request.delete('/api/sessions/'+id);sessionIds.clear()});
+test('real workspace: assemble, step, reverse, run, persist, themes and tools',async({page})=>{
+ const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.goto('/');await expect(page.getByText('Backend connected')).toBeVisible();
+ await expect(page.locator('.state-badge')).toHaveText('ready',{timeout:30000});
+ await expect(page.locator('.monaco-editor').first()).toBeVisible();
+ await page.getByRole('button',{name:'Step into (F11)',exact:true}).click();
+ await expect(page.locator('.statusbar')).toContainText('1 instructions');
+ await page.getByRole('button',{name:'Step back',exact:true}).click();
+ await expect(page.locator('.statusbar')).toContainText('0 instructions');
+ await page.locator('.run-button').click();
+ await expect(page.locator('.state-badge')).toHaveText('finished',{timeout:30000});
+ await expect(page.locator('.register-row').filter({hasText:'RAX'})).toContainText('0000000000000096');
+ await page.screenshot({path:'test-results/workspace-dark.png',fullPage:true});
+ await page.getByRole('button',{name:'Toggle color theme',exact:true}).click();
+ await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+ await page.screenshot({path:'test-results/workspace-light.png',fullPage:true});
+ await page.getByRole('button',{name:'Binary tools',exact:true}).click();
+ await page.getByRole('button',{name:'Number & bitwise',exact:true}).click();
+ await expect(page.getByText('0x0000002A',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'CPU architecture',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Inside the instruction'})).toBeVisible();
+ await page.getByRole('button',{name:'Learning center',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Practice programs'})).toBeVisible();
+ await page.getByRole('button',{name:'Open settings',exact:true}).click();
+ await expect(page.getByLabel('Font size',{exact:true})).toHaveValue('14');
+ await page.getByLabel('Font size',{exact:true}).fill('16');
+ await page.waitForTimeout(1000);await page.reload();
+ await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+ await expect(page.getByLabel('Font size',{exact:true})).toHaveValue('16');
+ expect(errors).toEqual([]);
+});
+test('file import, real breakpoint, conditional breakpoint, x86 execution and invalid source',async({page})=>{
+ await page.goto('/');await expect(page.locator('.state-badge')).toHaveText('ready',{timeout:30000});
+ await page.getByLabel('Import source files').setInputFiles({name:'test.asm',mimeType:'text/plain',buffer:Buffer.from('mov eax, 40\nadd eax, 2\nhlt')});
+ await page.getByLabel('Architecture',{exact:true}).selectOption('x86');
+ await page.getByRole('button',{name:'Assemble',exact:true}).first().click();
+ await expect(page.locator('.state-badge')).toHaveText('ready');
+ await page.locator('.monaco-editor').first().click();await page.keyboard.press('Control+Home');await page.keyboard.press('ArrowDown');await page.keyboard.press('F9');
+ await expect(page.locator('.breakpoint-glyph')).toBeVisible();
+ await page.keyboard.press('F5');await expect(page.locator('.state-badge')).toHaveText('paused');
+ await expect(page.locator('.register-row').filter({hasText:'EAX'})).toContainText('00000028');
+ await page.keyboard.press('F5');await expect(page.locator('.state-badge')).toHaveText('finished');
+ await expect(page.locator('.register-row').filter({hasText:'EAX'})).toContainText('0000002A');
+ await page.getByRole('button',{name:'Memory inspector',exact:true}).click();
+ await page.getByLabel('Memory address',{exact:true}).fill('0x200000');await page.getByLabel('Memory address',{exact:true}).press('Enter');
+ await page.waitForTimeout(200);page.once('dialog',dialog=>dialog.accept('2a'));await page.locator('.byte').first().dblclick();await expect(page.locator('.byte').first()).toHaveText('2a');
+ await page.getByRole('button',{name:'Explorer',exact:true}).click();await page.getByRole('tab',{name:'test.asm',exact:true}).click();
+ await page.getByLabel('Import source files').setInputFiles({name:'invalid.asm',mimeType:'text/plain',buffer:Buffer.from('not_a_real_instruction eax')});
+ await page.getByRole('button',{name:'Assemble',exact:true}).first().click();
+ await expect(page.locator('.error-banner')).toContainText('Keystone');
+ await page.keyboard.press('Control+Shift+P');await expect(page.getByRole('dialog')).toBeVisible();
+ await page.getByLabel('Search commands or files').fill('Learning');await page.keyboard.press('Enter');
+ await expect(page.getByRole('heading',{name:'Practice programs'})).toBeVisible();
+});
+test('all practice programs execute in the real engine',async({request})=>{
+ for(const example of examples){const response=await request.post('/api/sessions',{data:{source:example.source,architecture:'x64'}});expect(response.ok(),example.name+': '+await response.text()).toBeTruthy();const data=await response.json();sessionIds.add(data.cpu.id);let cpu=data.cpu;for(let i=0;i<20&&cpu.state!=='finished'&&cpu.state!=='error';i++){const run=await request.post(`/api/sessions/${cpu.id}/action`,{data:{action:'run',count:512,max_instructions:10000}});cpu=await run.json()}expect(cpu.state,example.name+': '+cpu.reason).toBe('finished');for(const [name,value] of Object.entries(example.expected))expect(BigInt(cpu.registers[name]),example.name).toBe(BigInt(value));if(example.file==='hello.asm')expect(cpu.output).toBe('Hello, Assembly Studio!\n');await request.delete('/api/sessions/'+cpu.id);sessionIds.delete(cpu.id)}
+});
+test('375px and reduced motion retain usable workspace without page overflow',async({page})=>{
+ await page.setViewportSize({width:375,height:812});await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/');await expect(page.locator('.run-button')).toBeVisible();await expect(page.locator('.toolbar-state')).toContainText('ready',{timeout:30000});await page.getByRole('button',{name:'Step into (F11)',exact:true}).click();await expect(page.locator('.statusbar')).toContainText('1 instructions');expect((await page.locator('#main-content').boundingBox())!.width).toBeGreaterThan(300);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'test-results/workspace-375.png',fullPage:true});await page.getByRole('button',{name:'Open settings',exact:true}).click();await expect(page.getByLabel('Font size',{exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+test('saved project switching and actual control flow graph',async({page})=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');await expect(page.locator('.state-badge')).toHaveText('ready',{timeout:30000});
+ await page.keyboard.press('Control+Shift+P');await page.getByLabel('Search commands or files').fill('New project');page.once('dialog',d=>d.accept('Saved Test Lab'));await page.keyboard.press('Enter');await expect(page.getByRole('tab',{name:'main.asm',exact:true})).toBeVisible();
+ await page.keyboard.press('Control+Shift+P');await page.getByLabel('Search commands or files').fill('Open saved project');page.once('dialog',d=>d.accept('Assembly Lab'));await page.keyboard.press('Enter');await expect(page.getByRole('tab',{name:'array-sum.asm',exact:true})).toBeVisible();
+ await page.keyboard.press('Control+Shift+P');await page.getByLabel('Search commands or files').fill('Open Control Flow Graph');await page.keyboard.press('Enter');await expect(page.getByRole('heading',{name:'Control flow',exact:true})).toBeVisible();await expect(page.locator('.cfg-edges>path').first()).toBeAttached();await page.screenshot({path:'test-results/control-flow.png',fullPage:true});expect(errors).toEqual([]);
+});

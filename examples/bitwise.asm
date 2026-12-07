@@ -1,0 +1,5 @@
+mov rax, 0x0F
+and rax, 0x0A
+xor rax, 0x0F
+shl rax, 2
+hlt

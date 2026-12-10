@@ -134,4 +134,4 @@ setup.bat
 start.bat
 ```
 
-Chi tiết semantics, snapshot và ranh giới an toàn: [docs/architecture.md](docs/architecture.md). Màu và bố cục: [DESIGN.md](DESIGN.md). Đây là công cụ cá nhân trên loopback; không triển khai server công khai.
+
